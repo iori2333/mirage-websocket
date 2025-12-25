@@ -2,6 +2,7 @@ open Lwt.Infix
 open Websocket
 open Cohttp_mirage
 open Cmdliner
+open Handlers
 
 let connect_id =
   let doc = Arg.info ~doc:"Connection ID of current executor." [ "id" ] in
@@ -209,16 +210,6 @@ module Handler = struct
   let create name applier = {name; applier}
 end
 
-let add value =
-  let open Yojson.Basic.Util in
-  try
-    let a = value |> member "a" |> to_int_option in
-    let b = value |> member "b" |> to_int_option in
-    match a, b with
-    | Some a, Some b -> Ok (`Int (a + b))
-    | _, _ -> Error "function is not valid"
-  with Type_error (msg, _) -> Error ("input type error")
-
 module Client
   (Res: Resolver_mirage.S)
   (Conn : Conduit_mirage.S)
@@ -242,10 +233,9 @@ module Client
     let headers = Cohttp.Header.of_list [
       "executor_id", id
     ] in
-    let store = Store.of_list [
-      "id", Handler.create "id" (fun obj -> Ok obj);
-      "add", Handler.create "add" add;
-    ] in
+    let open Handlers in
+    let functions = List.map (fun (a, b) -> a, (Handler.create a b)) handlers in
+    let store = Store.of_list functions in
     WS.connect resolver con uri headers
     >>= fun conn ->
       on_start id conn;
